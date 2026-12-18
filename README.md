@@ -2,9 +2,11 @@
 
 A static, client-side search and browsing web app for **Champions M-D** VGC teams sourced from the public **VGCPastes Repository**. Built with Vanilla HTML/CSS/JS and deployed via GitHub Actions + GitHub Pages artifacts (no data commits in Git history).
 
-## Credits & Data Transparency
+## Credits, AI Assistance & Affiliation Notice
 
 - **Upstream source:** [VGCPastes Repository](https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit?gid=1931060032#gid=1931060032) (currently syncing the **Champions M-D** tab).
+- **AI-assisted development:** This project—including its code, scripts, GitHub Actions workflow, and documentation—was created with the help of AI.
+- **No affiliation:** This tool is an independent project and is **not affiliated with, endorsed by, sponsored by, or officially connected to** the VGCPastes Repository team.
 - **Replica / Rental codes:** In-game codes can expire, be revoked, or become unavailable at any time. Always verify status before relying on a code for tournaments or ladder.
 - **Missing or unreachable pastes:** If a `pokepast.es` link is missing, private, or returns an error, the team is still displayed using the spreadsheet metadata with `PokéPaste unavailable` in the move/set details.
 
