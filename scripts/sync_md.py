@@ -1,5 +1,3 @@
-### `scripts/sync_md.py`
-
 #!/usr/bin/env python3
 """Sync Champions M-D teams from VGCPastes CSV and enrich with cached PokéPastes."""
 
@@ -22,6 +20,9 @@ GID_MD = "1931060032"
 CSV_URL = (
     f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={GID_MD}"
 )
+
+ITEM_COLS = [7, 10, 13, 16, 19, 22]          # H, K, N, Q, T, W
+POKEMON_TEXT_COLS = [37, 38, 39, 40, 41, 42]  # AL, AM, AN, AO, AP, AQ
 
 DEFAULT_CACHE_DIR = Path("data/cache/pokepastes")
 DEFAULT_OUT_FILE = Path("dist/data/teams_md.json")
@@ -142,7 +143,6 @@ def parse_pokepaste(text: str) -> dict[str, Any]:
                 current["nature"] = line
             continue
 
-        # Header line: Name (@ Item)
         if current is not None:
             sets.append(current)
 
@@ -173,11 +173,7 @@ def load_pokepaste_data(
 ) -> dict[str, Any]:
     paste_id = extract_paste_id(paste_url)
     if not paste_id:
-        return {
-            "status": "missing",
-            "moves": [],
-            "sets": [],
-        }
+        return {"status": "missing", "moves": [], "sets": []}
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{paste_id}.json"
@@ -195,11 +191,7 @@ def load_pokepaste_data(
                     "sets": cached.get("sets", []),
                 }
             if (now - fetched_at) < FAILED_TTL_SECONDS:
-                return {
-                    "status": "unavailable",
-                    "moves": [],
-                    "sets": [],
-                }
+                return {"status": "unavailable", "moves": [], "sets": []}
         except (json.JSONDecodeError, OSError):
             pass
 
@@ -207,7 +199,6 @@ def load_pokepaste_data(
     try:
         raw_text = fetch_text(raw_url, timeout=20, retries=2)
         parsed = parse_pokepaste(raw_text)
-        # Guard against HTML error pages returned with HTTP 200
         if not parsed["sets"] and "<html" in raw_text.lower():
             raise ValueError("Received HTML instead of PokéPaste text")
 
@@ -221,11 +212,7 @@ def load_pokepaste_data(
         cache_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         if delay_seconds > 0:
             time.sleep(delay_seconds)
-        return {
-            "status": "ok",
-            "moves": parsed["moves"],
-            "sets": parsed["sets"],
-        }
+        return {"status": "ok", "moves": parsed["moves"], "sets": parsed["sets"]}
     except Exception as exc:
         payload = {
             "paste_id": paste_id,
@@ -236,11 +223,7 @@ def load_pokepaste_data(
             "sets": [],
         }
         cache_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-        return {
-            "status": "unavailable",
-            "moves": [],
-            "sets": [],
-        }
+        return {"status": "unavailable", "moves": [], "sets": []}
 
 
 def find_header_row(rows: list[list[str]]) -> tuple[int, list[str]]:
@@ -251,17 +234,14 @@ def find_header_row(rows: list[list[str]]) -> tuple[int, list[str]]:
     raise RuntimeError("Could not locate 'Team ID' and 'Pokepaste' header row in CSV.")
 
 
-def find_pokemon_columns(row: list[str]) -> list[int]:
-    """Locate the 6 Pokémon columns in the M-D sheet (handles shifted/duplicate headers)."""
-    indices: list[int] = []
-    for i, cell in enumerate(row):
-        val = cell.strip().lower()
-        if val in {"pokemon text for copypasta", "pokemon", "1", "2", "3", "4", "5", "6"}:
-            # Prefer trailing 6 columns if both items (1..6) and pokemon exist
-            indices.append(i)
-    if len(indices) >= 6:
-        return indices[-6:]
-    return []
+def find_col_index(headers: list[str], *candidates: str) -> int | None:
+    lowered = [h.lower() for h in headers]
+    for cand in candidates:
+        c_low = cand.lower()
+        for i, h in enumerate(lowered):
+            if h == c_low or h.startswith(c_low):
+                return i
+    return None
 
 
 def main() -> int:
@@ -271,7 +251,7 @@ def main() -> int:
     prev_count = env_int("PREV_TEAM_COUNT", 0)
     max_drop_ratio = env_float("MAX_DROP_RATIO", 0.35)
     delay_seconds = env_float("PASTE_DELAY_SECONDS", 0.3)
-    max_new_pastes = env_int("MAX_NEW_PASTES", 0)  # 0 = unlimited
+    max_new_pastes = env_int("MAX_NEW_PASTES", 0)
 
     csv_text = fetch_text(CSV_URL, timeout=30, retries=3)
     if not csv_text.strip():
@@ -280,38 +260,20 @@ def main() -> int:
 
     rows = list(csv.reader(io.StringIO(csv_text)))
     header_idx, headers = find_header_row(rows)
-
-    # Check if there is a secondary metadata header row right below
-    poke_col_indices: list[int] = []
     data_start = header_idx + 1
-    if data_start < len(rows):
-        candidate_indices = find_pokemon_columns(rows[data_start])
-        if len(candidate_indices) == 6:
-            poke_col_indices = candidate_indices
-            data_start += 1
 
-    def col_idx(name: str) -> int | None:
-        try:
-            return headers.index(name)
-        except ValueError:
-            return None
-
-    idx_id = col_idx("Team ID")
-    idx_desc = col_idx("Team Description")
-    idx_full_name = col_idx("Full Name")
-    idx_paste = col_idx("Pokepaste")
-    idx_replica_status = col_idx("Replica Status")
-    idx_replica_code = col_idx("Replica Code")
-    idx_date = col_idx("Date Shared")
-    idx_tour = col_idx("Tournament / Event")
-    idx_rank = col_idx("Rank")
-    idx_source = col_idx("Link to Source")
-    idx_report = col_idx("Report / Video")
-    idx_owner = col_idx("Owner")
-
-    item_indices = [
-        i for i in (col_idx(str(n)) for n in range(1, 7)) if i is not None
-    ]
+    idx_id = find_col_index(headers, "Team ID")
+    idx_desc = find_col_index(headers, "Team Description")
+    idx_full_name = find_col_index(headers, "Full Name")
+    idx_paste = find_col_index(headers, "Pokepaste")
+    idx_replica_status = find_col_index(headers, "Replica Status")
+    idx_replica_code = find_col_index(headers, "Replica Code")
+    idx_date = find_col_index(headers, "Date Shared")
+    idx_tour = find_col_index(headers, "Tournament / Event")
+    idx_rank = find_col_index(headers, "Rank")
+    idx_source = find_col_index(headers, "Link to Source")
+    idx_report = find_col_index(headers, "Report / Video")
+    idx_owner = find_col_index(headers, "Owner")
 
     teams: list[dict[str, Any]] = []
     new_fetches = 0
@@ -328,31 +290,9 @@ def main() -> int:
                 return ""
             return row[idx].strip()
 
-        raw_items = [get_cell(i) for i in item_indices]
-        items = [x for x in raw_items if x and x.lower() != "none"]
-
-        raw_pokemon: list[str] = []
-        if len(poke_col_indices) == 6:
-            raw_pokemon = [get_cell(i) for i in poke_col_indices]
-        else:
-            # Fallback: look for trailing non-empty Pokemon-like cells
-            for cell in reversed(row):
-                val = cell.strip()
-                if val and val != team_id and not val.startswith("http"):
-                    raw_pokemon.append(val)
-                if len(raw_pokemon) == 6:
-                    raw_pokemon.reverse()
-                    break
-
-        pokemon_entries = [
-            normalize_pokemon(p) for p in raw_pokemon if p and p.lower() != "none"
-        ]
-
         pokepaste_url = get_cell(idx_paste)
         paste_id = extract_paste_id(pokepaste_url)
-        was_cached = (
-            paste_id is not None and (cache_dir / f"{paste_id}.json").exists()
-        )
+        was_cached = paste_id is not None and (cache_dir / f"{paste_id}.json").exists()
 
         if max_new_pastes > 0 and not was_cached and new_fetches >= max_new_pastes:
             paste_data = {"status": "unavailable", "moves": [], "sets": []}
@@ -360,6 +300,26 @@ def main() -> int:
             paste_data = load_pokepaste_data(pokepaste_url, cache_dir, delay_seconds)
             if paste_id and not was_cached:
                 new_fetches += 1
+
+        parsed_sets = paste_data.get("sets") or []
+
+        raw_pokemon = [get_cell(i) for i in POKEMON_TEXT_COLS]
+        if not any(raw_pokemon) and parsed_sets:
+            raw_pokemon = [(s.get("pokemon") or "").strip() for s in parsed_sets[:6]]
+        pokemon_entries = [
+            normalize_pokemon(p) for p in raw_pokemon if p and p.lower() != "none"
+        ]
+
+        raw_items = [get_cell(i) for i in ITEM_COLS]
+        if not any(raw_items) and parsed_sets:
+            by_poke = {
+                (s.get("pokemon") or "").strip().lower(): (s.get("item") or "").strip()
+                for s in parsed_sets
+            }
+            raw_items = [
+                by_poke.get((p.get("raw") or "").lower(), "") for p in pokemon_entries
+            ] or [(s.get("item") or "").strip() for s in parsed_sets[:6]]
+        items = [x if x and x.lower() != "none" else "" for x in raw_items[:6]]
 
         replica_code = get_cell(idx_replica_code)
         replica_status_raw = get_cell(idx_replica_status)
@@ -393,11 +353,10 @@ def main() -> int:
                 "source": get_cell(idx_source),
                 "report": get_cell(idx_report),
                 "moves": paste_data["moves"],
-                "sets": paste_data["sets"],
+                "sets": parsed_sets,
             }
         )
 
-    # Guardrail 1: minimum team count
     if len(teams) < min_teams:
         print(
             f"GUARDRAIL FAILED: only {len(teams)} teams parsed (< MIN_TEAMS={min_teams}).",
@@ -405,7 +364,6 @@ def main() -> int:
         )
         return 1
 
-    # Guardrail 2: sudden drop relative to previous known deployment
     if prev_count > 0:
         drop_ratio = (prev_count - len(teams)) / prev_count
         if drop_ratio > max_drop_ratio:
