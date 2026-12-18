@@ -1,6 +1,5 @@
 ### `scripts/sync_md.py`
 
-```python
 #!/usr/bin/env python3
 """Sync Champions M-D teams from VGCPastes CSV and enrich with cached PokéPastes."""
 
