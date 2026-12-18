@@ -1,0 +1,117 @@
+name: Sync & Deploy Champions M-D
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # Daily at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-deploy-md"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore PokéPaste cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache/pokepastes
+          key: pokepastes-md-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            pokepastes-md-${{ runner.os }}-
+
+      - name: Fetch previous team count from live site (best-effort guardrail)
+        id: prev_count
+        shell: bash
+        run: |
+          BASE_URL="${{ steps.deployment.outputs.page_url }}"
+          if [ -z "$BASE_URL" ]; then
+            OWNER_LC="${{ github.repository_owner }}"
+            OWNER_LC="${OWNER_LC,,}"
+            REPO_NAME="${{ github.event.repository.name }}"
+            BASE_URL="https://${OWNER_LC}.github.io/${REPO_NAME}/"
+          fi
+          COUNT=$(python3 - <<'PY' "$BASE_URL"
+          import json, sys, urllib.request
+          url = sys.argv[1].rstrip("/") + "/data/teams_md.json"
+          try:
+              with urllib.request.urlopen(url, timeout=10) as r:
+                  data = json.load(r)
+                  print(int(data.get("team_count", 0)))
+          except Exception:
+              print(0)
+          PY
+          )
+          echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+
+      - name: Sync M-D CSV & PokéPastes
+        env:
+          PASTE_CACHE_DIR: data/cache/pokepastes
+          OUT_FILE: dist/data/teams_md.json
+          MIN_TEAMS: "20"
+          PREV_TEAM_COUNT: "${{ steps.prev_count.outputs.count }}"
+          MAX_DROP_RATIO: "0.35"
+          PASTE_DELAY_SECONDS: "0.3"
+        run: python3 scripts/sync_md.py
+
+      - name: Copy static web assets into dist/
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -d web ]; then
+            cp -r web/. dist/
+          else
+            cat <<'EOF' > dist/index.html
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>VGCPastes Searcher — Data Pipeline Active</title>
+          </head>
+          <body>
+            <h1>VGCPastes Searcher (Champions M-D)</h1>
+            <p>Data sync is active. Web UI will be added in the next step.</p>
+          </body>
+          </html>
+          EOF
+          fi
+
+      - name: Validate dist output before upload
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("dist/data/teams_md.json")
+          assert p.exists(), "Missing dist/data/teams_md.json"
+          doc = json.loads(p.read_text(encoding="utf-8"))
+          assert isinstance(doc.get("teams"), list) and len(doc["teams"]) >= 20
+          print(f"Validated {len(doc['teams'])} teams.")
+          PY
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
