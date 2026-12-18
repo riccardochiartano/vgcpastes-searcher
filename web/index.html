@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VGCPastes Searcher — Champions M-D</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>VGCPastes Searcher</h1>
+        <p class="subtitle">Champions M-D · Client-side search &amp; replica lookup</p>
+      </div>
+      <div class="topbar-actions">
+        <span id="status-pill" class="pill">Loading…</span>
+        <button id="theme-toggle" class="btn btn-secondary" type="button" aria-label="Toggle color theme">
+          Dark mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="filters-panel" aria-label="Team filters">
+      <div class="filter-grid">
+        <label class="field">
+          <span>Pokémon (supports <code>*</code> &amp; forms)</span>
+          <input id="filter-pokemon" type="text" placeholder="e.g. tatsugiri, *-mega, charizard-mega-y" />
+        </label>
+        <label class="field">
+          <span>Items</span>
+          <input id="filter-items" type="text" placeholder="e.g. focus sash, choice scarf" />
+        </label>
+        <label class="field">
+          <span>Moves (from parsed pastes)</span>
+          <input id="filter-moves" type="text" placeholder="e.g. protect, fake out" />
+        </label>
+        <label class="field">
+          <span>Creator / Event / ID</span>
+          <input id="filter-text" type="text" placeholder="e.g. MD12, regional, creator" />
+        </label>
+      </div>
+
+      <div class="filter-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">Combine filters:</span>
+          <button id="logic-and" class="btn btn-chip active" type="button" data-logic="AND">AND</button>
+          <button id="logic-or" class="btn btn-chip" type="button" data-logic="OR">OR</button>
+        </div>
+
+        <label class="checkbox-label">
+          <input id="filter-replica" type="checkbox" />
+          <span>Replica Code only</span>
+        </label>
+
+        <label class="checkbox-label">
+          <input id="filter-paste-ok" type="checkbox" />
+          <span>PokéPaste available only</span>
+        </label>
+
+        <div class="toolbar-group">
+          <button id="share-url" class="btn btn-secondary" type="button">Copy share link</button>
+          <button id="clear-filters" class="btn btn-ghost" type="button">Reset</button>
+        </div>
+      </div>
+
+      <p class="hint">
+        Tip: separate multiple values with commas (e.g. <code>tatsugiri, *-mega</code>). Species names match all forms; explicit forms or wildcards (<code>*</code>) narrow the match.
+      </p>
+    </section>
+
+    <section class="results-meta">
+      <p id="results-count" class="results-count">0 teams</p>
+    </section>
+
+    <section id="teams-grid" class="teams-grid" aria-live="polite"></section>
+  </main>
+
+  <dialog id="team-modal" class="modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">Team</h2>
+          <p id="modal-subtitle" class="subtitle"></p>
+        </div>
+        <button id="modal-close" class="btn btn-secondary" type="button" aria-label="Close modal">Close</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </dialog>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        Data source:
+        <a href="https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit?gid=1931060032#gid=1931060032" target="_blank" rel="noopener noreferrer">
+          VGCPastes Repository (Champions M-D)
+        </a>.
+        Not affiliated with or endorsed by VGCPastes. Built with AI assistance.
+      </p>
+      <p class="muted">
+        Replica / rental codes may expire or be removed in-game. Unavailable links fall back to spreadsheet metadata.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
