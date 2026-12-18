@@ -3,8 +3,11 @@ import { renderTeamModal, renderTeams } from "./render.js";
 
 const DATA_URL = "./data/teams_md.json";
 
+const PAGE_SIZE = 24;
+
 const state = {
   teams: [],
+  visibleLimit: PAGE_SIZE,
   filters: {
     pokemon: "",
     items: "",
@@ -76,12 +79,28 @@ function syncLogicButtons() {
   els.logicOr.classList.toggle("active", isOr);
 }
 
-function update() {
+function update(resetLimit = false) {
+  if (resetLimit) state.visibleLimit = PAGE_SIZE;
   const filtered = filterTeams(state.teams, state.filters);
   els.resultsCount.textContent = `${filtered.length} of ${state.teams.length} teams`;
-  renderTeams(els.grid, filtered, (team) => {
-    renderTeamModal(els.modal, els.modalTitle, els.modalSubtitle, els.modalBody, team);
-  });
+  renderTeams(
+    els.grid,
+    filtered,
+    (team) => {
+      renderTeamModal(els.modal, els.modalTitle, els.modalSubtitle, els.modalBody, team);
+    },
+    {
+      limit: state.visibleLimit,
+      onLoadMore: (nextLimit) => {
+        state.visibleLimit = nextLimit;
+        update(false);
+      },
+      onShowAll: (allLimit) => {
+        state.visibleLimit = allLimit;
+        update(false);
+      },
+    }
+  );
 }
 
 function bindEvents() {
@@ -97,7 +116,7 @@ function bindEvents() {
     state.filters.text = els.text.value;
     state.filters.replicaOnly = els.replicaOnly.checked;
     state.filters.pasteOkOnly = els.pasteOkOnly.checked;
-    update();
+    update(true);
   };
 
   [els.pokemon, els.items, els.moves, els.text].forEach((input) =>
@@ -108,13 +127,13 @@ function bindEvents() {
   els.logicAnd.addEventListener("click", () => {
     state.filters.logic = "AND";
     syncLogicButtons();
-    update();
+    update(true);
   });
 
   els.logicOr.addEventListener("click", () => {
     state.filters.logic = "OR";
     syncLogicButtons();
-    update();
+    update(true);
   });
 
   els.clearFilters.addEventListener("click", () => {
@@ -136,7 +155,7 @@ function bindEvents() {
     els.pasteOkOnly.checked = false;
     syncLogicButtons();
     history.replaceState(null, "", window.location.pathname);
-    update();
+    update(true);
   });
 
   els.shareUrl.addEventListener("click", async () => {
@@ -178,7 +197,7 @@ async function init() {
     const doc = await res.json();
     state.teams = Array.isArray(doc.teams) ? doc.teams : [];
     els.statusPill.textContent = `${state.teams.length} M-D teams`;
-    update();
+    update(true);
   } catch (err) {
     els.statusPill.textContent = "Data error";
     els.grid.innerHTML = `<p class="muted">Failed to load <code>${DATA_URL}</code>: ${err.message}</p>`;

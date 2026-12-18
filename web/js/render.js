@@ -1,9 +1,50 @@
+const PAGE_SIZE = 24;
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function toSlug(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function pokemonSpriteUrls(mon) {
+  if (!mon || typeof mon === "string") {
+    const slug = toSlug(mon);
+    return slug
+      ? [`https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`]
+      : [];
+  }
+
+  const candidates = [
+    toSlug(mon.slug),
+    toSlug(mon.species),
+    toSlug(mon.raw),
+  ].filter(Boolean);
+
+  const unique = [...new Set(candidates)];
+  return unique.map(
+    (slug) => `https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`
+  );
+}
+
+function itemSpriteUrl(itemName) {
+  const cleaned = String(itemName ?? "").trim();
+  if (!cleaned || cleaned.toLowerCase() === "no item") return "";
+  const slug = cleaned
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug
+    ? `https://play.pokemonshowdown.com/sprites/itemicons/${slug}.png`
+    : "";
 }
 
 async function copyText(text, buttonEl) {
@@ -19,17 +60,54 @@ async function copyText(text, buttonEl) {
   }
 }
 
-export function renderTeams(gridEl, teams, onOpenDetail) {
+function bindSpriteFallbacks(container) {
+  container.querySelectorAll("img[data-fallbacks]").forEach((img) => {
+    img.addEventListener("error", () => {
+      let fallbacks = [];
+      try {
+        fallbacks = JSON.parse(img.dataset.fallbacks || "[]");
+      } catch {
+        fallbacks = [];
+      }
+      const next = fallbacks.shift();
+      if (next) {
+        img.dataset.fallbacks = JSON.stringify(fallbacks);
+        img.src = next;
+      } else {
+        img.style.display = "none";
+      }
+    });
+  });
+}
+
+function ensurePagerEl(gridEl) {
+  let pager = gridEl.nextElementSibling;
+  if (!pager || !pager.classList.contains("pager-bar")) {
+    pager = document.createElement("div");
+    pager.className = "pager-bar";
+    gridEl.insertAdjacentElement("afterend", pager);
+  }
+  return pager;
+}
+
+export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
+  const limit = Number.isFinite(options.limit) ? options.limit : PAGE_SIZE;
+  const onLoadMore = options.onLoadMore;
+  const onShowAll = options.onShowAll;
+
   gridEl.innerHTML = "";
+  const pagerEl = ensurePagerEl(gridEl);
+  pagerEl.innerHTML = "";
 
   if (!teams.length) {
     gridEl.innerHTML = `<p class="muted">No teams match the current filters.</p>`;
     return;
   }
 
+  const visibleTeams = teams.slice(0, limit);
   const fragment = document.createDocumentFragment();
 
-  for (const team of teams) {
+  for (const team of visibleTeams) {
     const card = document.createElement("article");
     card.className = "team-card";
 
@@ -40,13 +118,32 @@ export function renderTeams(gridEl, teams, onOpenDetail) {
 
     const mons = team.pokemon || [];
     const items = team.items || [];
+
     const monItemsHtml = Array.from({ length: 6 }, (_, i) => {
-      const mon = mons[i]?.raw || "—";
-      const item = items[i] || "No item";
+      const monObj = mons[i];
+      const monName = monObj?.raw || "—";
+      const itemName = items[i] || "No item";
+
+      const spriteCandidates = pokemonSpriteUrls(monObj);
+      const firstSprite = spriteCandidates[0] || "";
+      const restSprites = JSON.stringify(spriteCandidates.slice(1));
+
+      const pokeImgHtml = firstSprite
+        ? `<img class="poke-sprite" src="${escapeHtml(firstSprite)}" data-fallbacks="${escapeHtml(restSprites)}" alt="${escapeHtml(monName)}" width="36" height="36" loading="lazy" decoding="async" />`
+        : `<span class="poke-sprite-placeholder" aria-hidden="true"></span>`;
+
+      const itemUrl = itemSpriteUrl(itemName);
+      const itemImgHtml = itemUrl
+        ? `<img class="item-sprite" src="${escapeHtml(itemUrl)}" data-fallbacks="[]" alt="" width="16" height="16" loading="lazy" decoding="async" />`
+        : "";
+
       return `
         <li class="mon-item">
-          <strong>${escapeHtml(mon)}</strong>
-          <span>${escapeHtml(item)}</span>
+          ${pokeImgHtml}
+          <div class="mon-meta">
+            <strong class="mon-name">${escapeHtml(monName)}</strong>
+            <span class="mon-item-row">${itemImgHtml}<span>${escapeHtml(itemName)}</span></span>
+          </div>
         </li>
       `;
     }).join("");
@@ -97,7 +194,26 @@ export function renderTeams(gridEl, teams, onOpenDetail) {
     fragment.appendChild(card);
   }
 
+  bindSpriteFallbacks(fragment);
   gridEl.appendChild(fragment);
+
+  const remaining = teams.length - visibleTeams.length;
+  if (remaining > 0) {
+    const step = Math.min(PAGE_SIZE, remaining);
+    pagerEl.innerHTML = `
+      <span class="muted">Showing ${visibleTeams.length} of ${teams.length} teams</span>
+      <div class="toolbar-group">
+        <button id="pager-more" class="btn btn-secondary" type="button">Show ${step} more</button>
+        <button id="pager-all" class="btn btn-ghost" type="button">Show all (${teams.length})</button>
+      </div>
+    `;
+    pagerEl.querySelector("#pager-more")?.addEventListener("click", () => {
+      onLoadMore?.(visibleTeams.length + PAGE_SIZE);
+    });
+    pagerEl.querySelector("#pager-all")?.addEventListener("click", () => {
+      onShowAll?.(teams.length);
+    });
+  }
 }
 
 export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
@@ -139,10 +255,14 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
           .filter(Boolean)
           .join(" · ");
         const moves = (s.moves || []).map((m) => `<li>${escapeHtml(m)}</li>`).join("");
+        const itemUrl = itemSpriteUrl(s.item);
+        const itemImg = itemUrl
+          ? `<img class="item-sprite" src="${escapeHtml(itemUrl)}" data-fallbacks="[]" alt="" width="16" height="16" loading="lazy" />`
+          : "";
         return `
           <div class="set-card">
             <strong>${escapeHtml(s.pokemon || "Pokémon")}</strong>
-            <div class="subtitle">${escapeHtml(meta)}</div>
+            <div class="subtitle mon-item-row">${itemImg}<span>${escapeHtml(meta)}</span></div>
             ${moves ? `<ul>${moves}</ul>` : ""}
           </div>
         `;
@@ -157,6 +277,7 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
     <div>${links}</div>
     <div class="modal-body">${setsHtml}</div>
   `;
+  bindSpriteFallbacks(bodyEl);
 
   if (typeof dialogEl.showModal === "function") {
     dialogEl.showModal();

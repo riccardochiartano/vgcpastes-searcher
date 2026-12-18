@@ -204,7 +204,7 @@ code {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 0.9rem;
-  margin-bottom: 2.5rem;
+  margin-bottom: 1rem;
 }
 
 .team-card {
@@ -255,19 +255,6 @@ code {
   grid-template-columns: 1fr 1fr;
   gap: 0.35rem 0.6rem;
   font-size: 0.875rem;
-}
-
-.mon-item {
-  background: var(--surface-2);
-  border-radius: 6px;
-  padding: 0.32rem 0.5rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.mon-item span {
-  color: var(--muted);
-  font-size: 0.76rem;
 }
 
 .replica-box {
@@ -346,4 +333,76 @@ code {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+.mon-item {
+  background: var(--surface-2);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.poke-sprite,
+.poke-sprite-placeholder {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.poke-sprite-placeholder {
+  background: var(--border);
+  opacity: 0.35;
+  border-radius: 6px;
+}
+
+.mon-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mon-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mon-item-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: var(--muted);
+  font-size: 0.76rem;
+  min-width: 0;
+}
+
+.mon-item-row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item-sprite {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.pager-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0 2.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
