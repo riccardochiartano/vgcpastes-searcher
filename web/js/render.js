@@ -170,7 +170,7 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
     card.innerHTML = `
       <div class="team-header">
         <div>
-          <div class="team-id">${escapeHtml(team.id)}</div>
+          <div class="team-id">${escapeHtml(team.description || team.id)}</div>
           <div class="subtitle">${escapeHtml(metaParts.join(" · ") || "Spreadsheet entry")}</div>
         </div>
         ${pasteBadge}

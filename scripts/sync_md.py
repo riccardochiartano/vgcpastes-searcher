@@ -229,9 +229,9 @@ def load_pokepaste_data(
 def find_header_row(rows: list[list[str]]) -> tuple[int, list[str]]:
     for idx, row in enumerate(rows):
         cells = [c.strip() for c in row]
-        if "Team ID" in cells and "Pokepaste" in cells:
+        if "Pokepaste" in cells and ("Team Description" in cells or "Team ID" in cells):
             return idx, cells
-    raise RuntimeError("Could not locate 'Team ID' and 'Pokepaste' header row in CSV.")
+    raise RuntimeError("Could not locate header row in CSV.")
 
 
 def find_col_index(headers: list[str], *candidates: str) -> int | None:
@@ -331,11 +331,12 @@ def main() -> int:
         paste_status = paste_data["status"]
         if not pokepaste_url:
             paste_status = "missing"
-
+        description = get_cell(idx_desc)
         teams.append(
             {
                 "id": team_id,
-                "description": get_cell(idx_desc),
+                "title": description or team_id,
+                "description": description,
                 "creator": creator,
                 "full_name": get_cell(idx_full_name),
                 "pokemon": pokemon_entries,
