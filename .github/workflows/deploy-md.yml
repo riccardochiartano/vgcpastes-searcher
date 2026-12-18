@@ -1,9 +1,15 @@
 name: Sync & Deploy Champions M-D
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "0 6 * * *"   # Daily at 06:00 UTC
-  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "scripts/sync_md.py"
+      - ".github/workflows/deploy-md.yml"
 
 permissions:
   contents: read
@@ -34,7 +40,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/cache/pokepastes
-          key: pokepastes-md-${{ runner.os }}-${{ github.run_id }}
+          key: pokepastes-md-${{ runner.os }}-${{ hashFiles('scripts/sync_md.py') }}
           restore-keys: |
             pokepastes-md-${{ runner.os }}-
 
