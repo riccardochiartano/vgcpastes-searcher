@@ -35,16 +35,23 @@ function pokemonSpriteUrls(mon) {
   );
 }
 
-function itemSpriteUrl(itemName) {
-  const cleaned = String(itemName ?? "").trim();
-  if (!cleaned || cleaned.toLowerCase() === "no item") return "";
-  const slug = cleaned
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return slug
-    ? `https://play.pokemonshowdown.com/sprites/itemicons/${slug}.png`
-    : "";
+const ITEM_SLUG_OVERRIDES = {
+  // aggiungi qui eventuali alias se ti accorgi di nomi diversi
+};
+
+function itemSpriteUrls(itemName) {
+  const cleaned = String(itemName ?? "").trim().toLowerCase();
+  if (!cleaned || cleaned === "no item") return [];
+
+  const slug =
+    ITEM_SLUG_OVERRIDES[cleaned] ||
+    cleaned.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!slug) return [];
+
+  return [
+    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${slug}.png`,
+    `https://play.pokemonshowdown.com/sprites/itemicons/${slug}.png`,
+  ];
 }
 
 async function copyText(text, buttonEl) {
@@ -132,9 +139,11 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
         ? `<img class="poke-sprite" src="${escapeHtml(firstSprite)}" data-fallbacks="${escapeHtml(restSprites)}" alt="${escapeHtml(monName)}" width="36" height="36" loading="lazy" decoding="async" />`
         : `<span class="poke-sprite-placeholder" aria-hidden="true"></span>`;
 
-      const itemUrl = itemSpriteUrl(itemName);
-      const itemImgHtml = itemUrl
-        ? `<img class="item-sprite" src="${escapeHtml(itemUrl)}" data-fallbacks="[]" alt="" width="16" height="16" loading="lazy" decoding="async" />`
+      const itemCandidates = itemSpriteUrls(itemName);
+      const firstItemSprite = itemCandidates[0] || "";
+      const restItemSprites = JSON.stringify(itemCandidates.slice(1));
+      const itemImgHtml = firstItemSprite
+        ? `<img class="item-sprite" src="${escapeHtml(firstItemSprite)}" data-fallbacks="${escapeHtml(restItemSprites)}" alt="" width="16" height="16" loading="lazy" decoding="async" />`
         : "";
 
       return `
@@ -170,7 +179,7 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
     card.innerHTML = `
       <div class="team-header">
         <div>
-          <div class="team-id">${escapeHtml(team.description || team.id)}</div>
+          <button class="team-id team-id-btn open-detail" type="button">${escapeHtml(team.description || team.id)}</button>
           <div class="subtitle">${escapeHtml(metaParts.join(" · ") || "Spreadsheet entry")}</div>
         </div>
         ${pasteBadge}
@@ -189,7 +198,9 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
     card.querySelectorAll(".copy-replica").forEach((btn) => {
       btn.addEventListener("click", () => copyText(btn.dataset.code || "", btn));
     });
-    card.querySelector(".open-detail")?.addEventListener("click", () => onOpenDetail(team));
+    card.querySelectorAll(".open-detail").forEach((el) => {
+      el.addEventListener("click", () => onOpenDetail(team));
+    });
 
     fragment.appendChild(card);
   }
@@ -254,26 +265,40 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
         ]
           .filter(Boolean)
           .join(" · ");
+
         const monSpriteCandidates = pokemonSpriteUrls(s.pokemon);
         const firstMonSprite = monSpriteCandidates[0] || "";
         const restMonSprites = JSON.stringify(monSpriteCandidates.slice(1));
         const monImg = firstMonSprite
-          ? `<img class="poke-sprite" src="${escapeHtml(firstMonSprite)}" data-fallbacks="${escapeHtml(restMonSprites)}" alt="${escapeHtml(s.pokemon || "Pokémon")}" width="36" height="36" loading="eager" decoding="async" />`
+          ? `<img class="set-poke-sprite" src="${escapeHtml(firstMonSprite)}" data-fallbacks="${escapeHtml(restMonSprites)}" alt="${escapeHtml(s.pokemon || "Pokémon")}" width="84" height="84" loading="eager" decoding="async" />`
           : "";
+
         const moves = (s.moves || []).map((m) => `<li>${escapeHtml(m)}</li>`).join("");
-        const itemUrl = itemSpriteUrl(s.item);
-        const itemImg = itemUrl
-          ? `<img class="item-sprite" src="${escapeHtml(itemUrl)}" data-fallbacks="[]" alt="" width="16" height="16" loading="lazy" />`
+        const itemCandidates = itemSpriteUrls(s.item);
+        const firstItemSprite = itemCandidates[0] || "";
+        const restItemSprites = JSON.stringify(itemCandidates.slice(1));
+        const itemImg = firstItemSprite
+          ? `<img class="set-item-sprite" src="${escapeHtml(firstItemSprite)}" data-fallbacks="${escapeHtml(restItemSprites)}" alt="${escapeHtml(s.item || "")}" title="${escapeHtml(s.item || "")}" width="24" height="24" loading="eager" decoding="async" />`
+          : "";
+
+        const spritesBlock = monImg || itemImg
+          ? `<div class="set-sprites">${monImg}${itemImg}</div>`
+          : "";
+
+        const movesBlock = moves || spritesBlock
+          ? `
+            <div class="set-moves-row">
+              ${spritesBlock}
+              ${moves ? `<ul class="set-moves-list">${moves}</ul>` : ""}
+            </div>
+          `
           : "";
 
         return `
           <div class="set-card">
-            <div class="set-header mon-item-row">
-              ${monImg}
-              <strong>${escapeHtml(s.pokemon || "Pokémon")}</strong>
-            </div>
-            <div class="subtitle mon-item-row">${itemImg}<span>${escapeHtml(meta)}</span></div>
-            ${moves ? `<ul>${moves}</ul>` : ""}
+            <strong>${escapeHtml(s.pokemon || "Pokémon")}</strong>
+            <div class="subtitle">${escapeHtml(meta)}</div>
+            ${movesBlock}
           </div>
         `;
       })
