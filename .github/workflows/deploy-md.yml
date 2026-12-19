@@ -10,7 +10,7 @@ on:
       - "web/**"
       - "scripts/sync_md.py"
       - ".github/workflows/deploy-md.yml"
-
+            
 permissions:
   contents: read
   pages: write
