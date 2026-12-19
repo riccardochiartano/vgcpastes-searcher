@@ -254,14 +254,24 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
         ]
           .filter(Boolean)
           .join(" · ");
+        const monSpriteCandidates = pokemonSpriteUrls(s.pokemon);
+        const firstMonSprite = monSpriteCandidates[0] || "";
+        const restMonSprites = JSON.stringify(monSpriteCandidates.slice(1));
+        const monImg = firstMonSprite
+          ? `<img class="poke-sprite" src="${escapeHtml(firstMonSprite)}" data-fallbacks="${escapeHtml(restMonSprites)}" alt="${escapeHtml(s.pokemon || "Pokémon")}" width="36" height="36" loading="eager" decoding="async" />`
+          : "";
         const moves = (s.moves || []).map((m) => `<li>${escapeHtml(m)}</li>`).join("");
         const itemUrl = itemSpriteUrl(s.item);
         const itemImg = itemUrl
           ? `<img class="item-sprite" src="${escapeHtml(itemUrl)}" data-fallbacks="[]" alt="" width="16" height="16" loading="lazy" />`
           : "";
+
         return `
           <div class="set-card">
-            <strong>${escapeHtml(s.pokemon || "Pokémon")}</strong>
+            <div class="set-header mon-item-row">
+              ${monImg}
+              <strong>${escapeHtml(s.pokemon || "Pokémon")}</strong>
+            </div>
             <div class="subtitle mon-item-row">${itemImg}<span>${escapeHtml(meta)}</span></div>
             ${moves ? `<ul>${moves}</ul>` : ""}
           </div>
