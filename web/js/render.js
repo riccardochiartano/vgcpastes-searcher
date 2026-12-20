@@ -15,24 +15,35 @@ function toSlug(value) {
     .replace(/^-|-$/g, "");
 }
 
-function pokemonSpriteUrls(mon) {
-  if (!mon || typeof mon === "string") {
-    const slug = toSlug(mon);
-    return slug
-      ? [`https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`]
-      : [];
+function pokemonSpriteUrls(mon, pokeapiIds = activePokeApiIds) {
+  const candidates = [];
+
+  if (typeof mon === "string") {
+    const rawSlug = toSlug(mon);
+    if (rawSlug) {
+      candidates.push(rawSlug);
+      const baseSlug = rawSlug.replace(/-(?:mega(?:-[xy])?|gmax|totem)$/i, "");
+      if (baseSlug && baseSlug !== rawSlug) candidates.push(baseSlug);
+    }
+  } else if (mon && typeof mon === "object") {
+    for (const k of [mon.slug, mon.raw, mon.species]) {
+      const s = toSlug(k);
+      if (s && !candidates.includes(s)) candidates.push(s);
+    }
   }
 
-  const candidates = [
-    toSlug(mon.slug),
-    toSlug(mon.species),
-    toSlug(mon.raw),
-  ].filter(Boolean);
+  const urls = [];
+  for (const slug of candidates) {
+    const id = pokeapiIds?.[slug];
+    if (id) {
+      urls.push(
+        `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`
+      );
+    }
+    urls.push(`https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`);
+  }
 
-  const unique = [...new Set(candidates)];
-  return unique.map(
-    (slug) => `https://play.pokemonshowdown.com/sprites/gen5/${slug}.png`
-  );
+  return [...new Set(urls)];
 }
 
 const ITEM_SLUG_OVERRIDES = {
@@ -52,6 +63,12 @@ function itemSpriteUrls(itemName) {
     `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${slug}.png`,
     `https://play.pokemonshowdown.com/sprites/itemicons/${slug}.png`,
   ];
+}
+
+let activePokeApiIds = {};
+
+export function setPokeApiIds(ids) {
+  activePokeApiIds = ids && typeof ids === "object" ? ids : {};
 }
 
 async function copyText(text, buttonEl) {
@@ -97,10 +114,44 @@ function ensurePagerEl(gridEl) {
   return pager;
 }
 
+function normalizeSets(rawSets) {
+  if (!Array.isArray(rawSets)) return [];
+
+  const merged = [];
+  let pending = null;
+
+  for (const s of rawSets) {
+    if (!s || typeof s !== "object") continue;
+    const name = String(s.pokemon || "").trim();
+    const isLevelRow = /^level\s*:/i.test(name);
+
+    if (isLevelRow) {
+      if (pending) {
+        pending.nature = s.nature || pending.nature || "";
+        pending.evs = s.evs || pending.evs || "";
+        pending.ivs = s.ivs || pending.ivs || "";
+        if (Array.isArray(s.moves) && s.moves.length) {
+          pending.moves = s.moves;
+        }
+      }
+      continue;
+    }
+
+    pending = { ...s };
+    merged.push(pending);
+  }
+
+  return merged;
+}
+
 export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
   const limit = Number.isFinite(options.limit) ? options.limit : PAGE_SIZE;
   const onLoadMore = options.onLoadMore;
   const onShowAll = options.onShowAll;
+  if (options.pokeapiIds) {
+    activePokeApiIds = options.pokeapiIds;
+  }
+  const spriteIds = options.pokeapiIds || activePokeApiIds;
 
   gridEl.innerHTML = "";
   const pagerEl = ensurePagerEl(gridEl);
@@ -131,7 +182,7 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
       const monName = monObj?.raw || "—";
       const itemName = items[i] || "No item";
 
-      const spriteCandidates = pokemonSpriteUrls(monObj);
+      const spriteCandidates = pokemonSpriteUrls(monObj, spriteIds);
       const firstSprite = spriteCandidates[0] || "";
       const restSprites = JSON.stringify(spriteCandidates.slice(1));
 
@@ -227,7 +278,9 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
   }
 }
 
-export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
+export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team, pokeapiIds=activePokeApiIds) {
+  const spriteIds = pokeapiIds || activePokeApiIds;
+
   titleEl.textContent = `${team.id}${team.description ? ` — ${team.description}` : ""}`;
   subtitleEl.textContent = [
     team.creator ? `Creator: ${team.creator}` : "",
@@ -252,9 +305,11 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
     .filter(Boolean)
     .join(" · ");
 
+  const normalizedSets = team.paste_status === "ok" ? normalizeSets(team.sets) : [];
+
   let setsHtml = "";
-  if (team.paste_status === "ok" && Array.isArray(team.sets) && team.sets.length) {
-    setsHtml = team.sets
+  if (normalizedSets.length) {
+    setsHtml = normalizedSets
       .map((s) => {
         const meta = [
           s.item ? `@ ${s.item}` : "",
@@ -266,7 +321,12 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
           .filter(Boolean)
           .join(" · ");
 
-        const monSpriteCandidates = pokemonSpriteUrls(s.pokemon);
+        const matchedMon = (team.pokemon || []).find(
+          (m) =>
+            toSlug(m?.species) === toSlug(s.pokemon) ||
+            toSlug(m?.raw) === toSlug(s.pokemon)
+        );
+        const monSpriteCandidates = pokemonSpriteUrls(matchedMon || s.pokemon, spriteIds);
         const firstMonSprite = monSpriteCandidates[0] || "";
         const restMonSprites = JSON.stringify(monSpriteCandidates.slice(1));
         const monImg = firstMonSprite
@@ -281,18 +341,20 @@ export function renderTeamModal(dialogEl, titleEl, subtitleEl, bodyEl, team) {
           ? `<img class="set-item-sprite" src="${escapeHtml(firstItemSprite)}" data-fallbacks="${escapeHtml(restItemSprites)}" alt="${escapeHtml(s.item || "")}" title="${escapeHtml(s.item || "")}" width="24" height="24" loading="eager" decoding="async" />`
           : "";
 
-        const spritesBlock = monImg || itemImg
-          ? `<div class="set-sprites">${monImg}${itemImg}</div>`
-          : "";
+        const spritesBlock =
+          monImg || itemImg
+            ? `<div class="set-sprites">${monImg}${itemImg}</div>`
+            : "";
 
-        const movesBlock = moves || spritesBlock
-          ? `
+        const movesBlock =
+          moves || spritesBlock
+            ? `
             <div class="set-moves-row">
               ${spritesBlock}
               ${moves ? `<ul class="set-moves-list">${moves}</ul>` : ""}
             </div>
           `
-          : "";
+            : "";
 
         return `
           <div class="set-card">

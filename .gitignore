@@ -1,7 +1,10 @@
 # Build & generated data (never commit datasets or build artifacts)
 dist/
-data/
+/data/
 .cache/
+
+web/data/*
+!web/data/pokeapi_ids.json
 
 # Python
 __pycache__/

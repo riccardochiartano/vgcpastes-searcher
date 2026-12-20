@@ -1,7 +1,8 @@
 import { filterTeams } from "./search.js";
-import { renderTeamModal, renderTeams } from "./render.js";
+import { renderTeamModal, renderTeams, setPokeApiIds } from "./render.js";
 
 const DATA_URL = "./data/teams_md.json";
+const POKEAPI_IDS_URL = "./data/pokeapi_ids.json";
 
 const PAGE_SIZE = 24;
 
@@ -16,6 +17,7 @@ const state = {
     logic: "AND",
     replicaOnly: false,
     pasteOkOnly: false,
+    pokeapiIds: {},
   },
 };
 
@@ -87,10 +89,18 @@ function update(resetLimit = false) {
     els.grid,
     filtered,
     (team) => {
-      renderTeamModal(els.modal, els.modalTitle, els.modalSubtitle, els.modalBody, team);
+      renderTeamModal(
+        els.modal,
+        els.modalTitle,
+        els.modalSubtitle,
+        els.modalBody,
+        team,
+        state.pokeapiIds
+      );
     },
     {
       limit: state.visibleLimit,
+      pokeapiIds: state.pokeapiIds,
       onLoadMore: (nextLimit) => {
         state.visibleLimit = nextLimit;
         update(false);
@@ -192,10 +202,20 @@ async function init() {
   bindEvents();
 
   try {
-    const res = await fetch(DATA_URL, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const doc = await res.json();
+    const [teamsRes, idsRes] = await Promise.all([
+      fetch(DATA_URL, { cache: "no-store" }),
+      fetch(POKEAPI_IDS_URL, { cache: "no-store" }).catch(() => null),
+    ]);
+    if (!teamsRes.ok) throw new Error(`HTTP ${teamsRes.status}`);
+    const doc = await teamsRes.json();
     state.teams = Array.isArray(doc.teams) ? doc.teams : [];
+
+    if (idsRes && idsRes.ok) {
+      const idsDoc = await idsRes.json().catch(() => ({}));
+      state.pokeapiIds = idsDoc && typeof idsDoc === "object" ? idsDoc : {};
+      setPokeApiIds(state.pokeapiIds);
+    }
+
     els.statusPill.textContent = `${state.teams.length} M-D teams`;
     update(true);
   } catch (err) {
