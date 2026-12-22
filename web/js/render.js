@@ -144,6 +144,167 @@ function normalizeSets(rawSets) {
   return merged;
 }
 
+function findSetForMon(normalizedSets, monObj, index) {
+  if (!Array.isArray(normalizedSets) || !normalizedSets.length) return null;
+
+  const targets = [toSlug(monObj?.species), toSlug(monObj?.raw)].filter(Boolean);
+  if (targets.length) {
+    const matched = normalizedSets.find((s) => {
+      const sSlug = toSlug(s?.pokemon);
+      return sSlug && targets.includes(sSlug);
+    });
+    if (matched) return matched;
+  }
+
+  return normalizedSets[index] || null;
+}
+
+let activePopoverEl = null;
+let activeAnchorEl = null;
+let popoverListenersBound = false;
+
+function ensureMonPopover() {
+  if (activePopoverEl) return activePopoverEl;
+
+  const el = document.createElement("div");
+  el.className = "mon-popover";
+  el.setAttribute("role", "tooltip");
+  el.hidden = true;
+  document.body.appendChild(el);
+
+  if (!popoverListenersBound) {
+    popoverListenersBound = true;
+
+    document.addEventListener("pointerdown", (ev) => {
+      if (!activePopoverEl || activePopoverEl.hidden) return;
+      const target = ev.target;
+      if (
+        activePopoverEl.contains(target) ||
+        (activeAnchorEl && activeAnchorEl.contains(target))
+      ) {
+        return;
+      }
+      hideMonPopover();
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") hideMonPopover();
+    });
+
+    window.addEventListener("scroll", () => hideMonPopover(), { passive: true });
+    window.addEventListener("resize", () => hideMonPopover(), { passive: true });
+  }
+
+  activePopoverEl = el;
+  return el;
+}
+
+function hideMonPopover() {
+  if (!activePopoverEl) return;
+  activePopoverEl.hidden = true;
+  if (activeAnchorEl) {
+    activeAnchorEl.classList.remove("is-popover-open");
+    activeAnchorEl = null;
+  }
+}
+
+function positionMonPopover(popover, anchorEl) {
+  const rect = anchorEl.getBoundingClientRect();
+  const pad = 10;
+
+  popover.hidden = false;
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+
+  const popRect = popover.getBoundingClientRect();
+  let left = rect.left + rect.width / 2 - popRect.width / 2;
+  left = Math.max(pad, Math.min(left, window.innerWidth - popRect.width - pad));
+
+  let top = rect.top - popRect.height - 10;
+  let placement = "top";
+  if (top < pad) {
+    top = rect.bottom + 10;
+    placement = "bottom";
+  }
+  if (top + popRect.height > window.innerHeight - pad) {
+    top = Math.max(pad, window.innerHeight - popRect.height - pad);
+  }
+
+  popover.dataset.placement = placement;
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+function showMonPopover(anchorEl, payload, spriteIds) {
+  const popover = ensureMonPopover();
+
+  if (activeAnchorEl === anchorEl && !popover.hidden) {
+    hideMonPopover();
+    return;
+  }
+
+  hideMonPopover();
+  activeAnchorEl = anchorEl;
+  anchorEl.classList.add("is-popover-open");
+
+  const { monObj, itemName, setData, pasteOk } = payload;
+  const monName = setData?.pokemon || monObj?.raw || "Pokémon";
+  const effectiveItem = setData?.item || itemName || "No item";
+  const nature = setData?.nature || "";
+  const tera = setData?.tera_type || "";
+  const ability = setData?.ability || "";
+  const moves = Array.isArray(setData?.moves) ? setData.moves.filter(Boolean) : [];
+
+  const monCandidates = pokemonSpriteUrls(monObj || monName, spriteIds);
+  const firstMon = monCandidates[0] || "";
+  const restMon = JSON.stringify(monCandidates.slice(1));
+  const monImg = firstMon
+    ? `<img class="set-poke-sprite" src="${escapeHtml(firstMon)}" data-fallbacks="${escapeHtml(restMon)}" alt="${escapeHtml(monName)}" width="64" height="64" loading="eager" decoding="async" />`
+    : "";
+
+  const itemCandidates = itemSpriteUrls(effectiveItem);
+  const firstItem = itemCandidates[0] || "";
+  const restItem = JSON.stringify(itemCandidates.slice(1));
+  const itemImg = firstItem
+    ? `<img class="set-item-sprite" src="${escapeHtml(firstItem)}" data-fallbacks="${escapeHtml(restItem)}" alt="${escapeHtml(effectiveItem)}" title="${escapeHtml(effectiveItem)}" width="22" height="22" loading="eager" decoding="async" />`
+    : "";
+
+  const metaChips = [
+    nature ? `Nature: ${nature}` : "",
+    tera ? `Tera: ${tera}` : "",
+    ability ? `${ability}` : "",
+  ]
+    .filter(Boolean)
+    .map((txt) => `<span class="mon-popover-chip">${escapeHtml(txt)}</span>`)
+    .join("");
+
+  const movesHtml = moves.length
+    ? `<ul class="mon-popover-moves">${moves.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>`
+    : `<p class="muted mon-popover-empty">${
+        pasteOk ? "Moves unavailable" : "PokéPaste unavailable"
+      }</p>`;
+
+  popover.innerHTML = `
+    <div class="mon-popover-header">
+      <strong>${escapeHtml(monName)}</strong>
+      <span class="muted">${escapeHtml(effectiveItem)}</span>
+    </div>
+    <div class="mon-popover-grid">
+      <div class="mon-popover-sprites">
+        ${monImg}
+        ${itemImg}
+      </div>
+      <div class="mon-popover-details">
+        ${metaChips ? `<div class="mon-popover-meta">${metaChips}</div>` : ""}
+        ${movesHtml}
+      </div>
+    </div>
+  `;
+
+  bindSpriteFallbacks(popover);
+  positionMonPopover(popover, anchorEl);
+}
+
 export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
   const limit = Number.isFinite(options.limit) ? options.limit : PAGE_SIZE;
   const onLoadMore = options.onLoadMore;
@@ -153,6 +314,7 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
   }
   const spriteIds = options.pokeapiIds || activePokeApiIds;
 
+  hideMonPopover();
   gridEl.innerHTML = "";
   const pagerEl = ensurePagerEl(gridEl);
   pagerEl.innerHTML = "";
@@ -176,11 +338,15 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
 
     const mons = team.pokemon || [];
     const items = team.items || [];
+    const normalizedSets = pasteOk ? normalizeSets(team.sets) : [];
+    const slotPayloads = [];
 
     const monItemsHtml = Array.from({ length: 6 }, (_, i) => {
       const monObj = mons[i];
       const monName = monObj?.raw || "—";
       const itemName = items[i] || "No item";
+      const setData = findSetForMon(normalizedSets, monObj, i);
+      slotPayloads.push({ monObj, itemName, setData, pasteOk });
 
       const spriteCandidates = pokemonSpriteUrls(monObj, spriteIds);
       const firstSprite = spriteCandidates[0] || "";
@@ -198,7 +364,7 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
         : "";
 
       return `
-        <li class="mon-item">
+        <li class="mon-item" data-slot-index="${i}" tabindex="0">
           ${pokeImgHtml}
           <div class="mon-meta">
             <strong class="mon-name">${escapeHtml(monName)}</strong>
@@ -245,6 +411,29 @@ export function renderTeams(gridEl, teams, onOpenDetail, options = {}) {
         <button class="btn btn-primary open-detail" type="button">Details</button>
       </div>
     `;
+
+    card.querySelectorAll(".mon-item").forEach((li) => {
+      const idx = Number(li.dataset.slotIndex);
+      const payload = slotPayloads[idx];
+      if (!payload) return;
+
+      li.addEventListener("pointerenter", (ev) => {
+        if (ev.pointerType === "mouse") {
+          showMonPopover(li, payload, spriteIds);
+        }
+      });
+
+      li.addEventListener("pointerleave", (ev) => {
+        if (ev.pointerType === "mouse") {
+          hideMonPopover();
+        }
+      });
+
+      li.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        showMonPopover(li, payload, spriteIds);
+      });
+    });
 
     card.querySelectorAll(".copy-replica").forEach((btn) => {
       btn.addEventListener("click", () => copyText(btn.dataset.code || "", btn));
