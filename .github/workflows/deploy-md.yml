@@ -44,7 +44,7 @@ jobs:
         id: prev_count
         shell: bash
         run: |
-          BASE_URL="https://vgcpastes-searcher.riccardochiartano.workers.dev/"
+          BASE_URL="https://vgcpastes-searcher.pages.dev/"
           COUNT=$(python3 - <<'PY' "$BASE_URL"
           import json, sys, urllib.request
           url = sys.argv[1].rstrip("/") + "/data/teams_md.json"
