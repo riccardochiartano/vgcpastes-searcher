@@ -10,22 +10,18 @@ on:
       - "web/**"
       - "scripts/sync_md.py"
       - ".github/workflows/deploy-md.yml"
-            
+      - "wrangler.jsonc"
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages-deploy-md"
+  group: "cf-deploy-md"
   cancel-in-progress: false
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -48,13 +44,7 @@ jobs:
         id: prev_count
         shell: bash
         run: |
-          BASE_URL="${{ steps.deployment.outputs.page_url }}"
-          if [ -z "$BASE_URL" ]; then
-            OWNER_LC="${{ github.repository_owner }}"
-            OWNER_LC="${OWNER_LC,,}"
-            REPO_NAME="${{ github.event.repository.name }}"
-            BASE_URL="https://${OWNER_LC}.github.io/${REPO_NAME}/"
-          fi
+          BASE_URL="https://vgcpastes-searcher.riccardochiartano.workers.dev/"
           COUNT=$(python3 - <<'PY' "$BASE_URL"
           import json, sys, urllib.request
           url = sys.argv[1].rstrip("/") + "/data/teams_md.json"
@@ -84,21 +74,6 @@ jobs:
           mkdir -p dist
           if [ -d web ]; then
             cp -r web/. dist/
-          else
-            cat <<'EOF' > dist/index.html
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>VGCPastes Searcher — Data Pipeline Active</title>
-          </head>
-          <body>
-            <h1>VGCPastes Searcher (Champions M-D)</h1>
-            <p>Data sync is active. Web UI will be added in the next step.</p>
-          </body>
-          </html>
-          EOF
           fi
 
       - name: Validate dist output before upload
@@ -113,11 +88,9 @@ jobs:
           print(f"Validated {len(doc['teams'])} teams.")
           PY
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Deploy to Cloudflare Workers (Static Assets)
+        uses: cloudflare/wrangler-action@v3
         with:
-          path: dist
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --assets dist --name vgcpastes-searcher
