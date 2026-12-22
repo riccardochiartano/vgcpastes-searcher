@@ -1,6 +1,6 @@
 # VGCPastes Searcher (`vgcpastes-searcher`)
 
-[Live App](hhttps://vgcpastes-searcher.pages.dev/)
+[Live App](https://vgcpastes-searcher.pages.dev/)
 
 
 A static, client-side search and browsing web app for **Champions M-D** VGC teams sourced from the public **VGCPastes Repository**. Built with Vanilla HTML/CSS/JS and deployed via GitHub Actions + GitHub Pages artifacts (no data commits in Git history).
